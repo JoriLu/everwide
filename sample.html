@@ -125,19 +125,31 @@ function v(id){return ($(id).value||'').trim()}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')}
 var TEAL='#1abc9c',YEL='#f1c40f',BLUE='#2980b9';
 var HEADS=[['收件人',TEAL],['公司名稱',TEAL],['地址',TEAL],['電話',TEAL],['手機',TEAL],['業務人員',YEL],['開案人員',YEL],['送樣模式',YEL],['案件簡述',BLUE,'white'],['產品名稱',TEAL],['包材',TEAL],['重量',TEAL],['數量',TEAL],['備註',TEAL],['保存方式',TEAL]];
+// 估算文字寬度（中文字算 1，半形字元算 0.55）
+function tw(s){var n=0;for(var i=0;i<s.length;i++)n+=s.charCodeAt(i)>255?1:.55;return n}
+function lw(s){return Math.max.apply(null,String(s).split('\n').map(tw))}
+var MAXW=260; // 單欄最寬 px，超過就自動換行
 function build(){
-  var names=[],rows='';
+  var names=[],data=[];
   Array.prototype.forEach.call(itemsEl.children,function(it){
     var g=function(c){return it.querySelector(c).value.trim()};
     if(g('.p-name'))names.push(g('.p-name'));
-    var cells=[v('recipient'),v('company'),v('address'),v('tel'),v('mobile'),'芷筠',g('.p-opener'),g('.p-mode'),g('.p-sum'),g('.p-name'),g('.p-pack'),g('.p-weight'),g('.p-qty'),g('.p-remark'),g('.p-storage')];
-    rows+='<tr style="font-size:13px">'+cells.map(function(c,i){
-      var x=i===13?';color:red;font-weight:bold':i===14?';color:#3498db;font-weight:bold':'';
-      return '<td style="border:1px solid black'+x+'">'+esc(c)+'</td>';
-    }).join('')+'</tr>';
+    data.push([v('recipient'),v('company'),v('address'),v('tel'),v('mobile'),'芷筠',g('.p-opener'),g('.p-mode'),g('.p-sum'),g('.p-name'),g('.p-pack'),g('.p-weight'),g('.p-qty'),g('.p-remark'),g('.p-storage')]);
   });
-  var th=HEADS.map(function(h){return '<th style="background-color:'+h[1]+';'+(h[2]?'color:'+h[2]+';':'')+'border:1px solid black">'+h[0]+'</th>'}).join('');
-  var html='<div style="font-family:\'Microsoft JhengHei\',sans-serif;padding:10px"><table border="0" cellpadding="8" cellspacing="0" style="width:100%;border-collapse:collapse;text-align:center;border:1px solid black"><tbody><tr style="color:black;font-weight:bold;font-size:14px">'+th+'</tr>'+rows+'</tbody></table></div>';
+  var W=HEADS.map(function(h,i){
+    var w=tw(h[0])*15;
+    data.forEach(function(r){w=Math.max(w,lw(r[i])*13.5)});
+    return Math.min(Math.ceil(w)+4,MAXW);
+  });
+  var rows=data.map(function(cells){
+    return '<tr style="font-size:13px">'+cells.map(function(c,i){
+      var x=i===13?';color:red;font-weight:bold':i===14?';color:#3498db;font-weight:bold':'';
+      var nw=W[i]<MAXW?';white-space:nowrap':'';
+      return '<td style="border:1px solid black;width:'+W[i]+'px;min-width:'+W[i]+'px'+nw+x+'">'+esc(c)+'</td>';
+    }).join('')+'</tr>';
+  }).join('');
+  var th=HEADS.map(function(h,i){return '<th style="background-color:'+h[1]+';'+(h[2]?'color:'+h[2]+';':'')+'border:1px solid black;white-space:nowrap;width:'+W[i]+'px;min-width:'+W[i]+'px">'+h[0]+'</th>'}).join('');
+  var html='<div style="font-family:\'Microsoft JhengHei\',sans-serif;padding:10px"><table border="0" cellpadding="8" cellspacing="0" style="border-collapse:collapse;text-align:center;border:1px solid black"><tbody><tr style="color:black;font-weight:bold;font-size:14px">'+th+'</tr>'+rows+'</tbody></table></div>';
   return {subject:[v('company'),names.join(' '),'樣品申請'].filter(Boolean).join(' '),html:html};
 }
 function toast(t){$('toast').textContent=t;setTimeout(function(){if($('toast').textContent===t)$('toast').textContent=''},3500)}
