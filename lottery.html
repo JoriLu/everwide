@@ -291,8 +291,10 @@ function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e
 
 /* 獎項計入哪一欄（對應獎金統計表） */
 const KINDS = {main:'中獎金額', all:'全體加碼', new:'新人加碼', senior:'學長姐加碼'};
+// 「計入」欄位不再顯示，改由獎項名稱自動判斷：含「學長姐」→學長姐加碼、「新人加碼」→新人加碼、其他「加碼」→全體加碼，其餘→中獎金額
+function kindFromName(n){ return /學長姐/.test(n) ? 'senior' : /新人加碼/.test(n) ? 'new' : /加碼/.test(n) ? 'all' : 'main'; }
 state.prizes.forEach(p=>{
-  if(!p.kind) p.kind = /新人加碼/.test(p.name) ? 'new' : /加碼/.test(p.name) ? 'all' : 'main';
+  if(!p.kind) p.kind = kindFromName(p.name);
   if(p.amount==null){ const m = String(p.name).match(/\d{3,}/g); p.amount = m ? Math.max(...m.map(Number)) : 0; }
 });
 function prizeOf(w){ return state.prizes.find(p=>p.id===w.prizeId); }
@@ -353,7 +355,6 @@ function renderPrizes(){
       <input class="pname" data-f="name" value="${esc(p.name)}" ${drawing?'disabled':''}>
       <div class="row">名單<select data-f="pool" ${drawing?'disabled':''}>${Object.entries(POOLS).map(([k,v])=>`<option value="${k}" ${p.pool===k?'selected':''}>${v}</option>`).join('')}</select></div>
       <div class="row">金額<input type="number" min="0" step="100" data-f="amount" value="${p.amount||''}" style="width:84px" ${drawing?'disabled':''}>元</div>
-      <div class="row">計入<select data-f="kind" ${drawing?'disabled':''}>${Object.entries(KINDS).map(([k,v])=>`<option value="${k}" ${p.kind===k?'selected':''}>${v}</option>`).join('')}</select></div>
       <div class="row">名額<input type="number" min="0" max="999" data-f="quota" value="${p.quota||''}" placeholder="不限" ${drawing?'disabled':''}>位</div>
       <div class="row">每次抽<input type="number" min="1" max="200" data-f="count" value="${p.count}" ${drawing?'disabled':''}>位</div>
       <div class="won">已抽出 ${ws.length}${p.quota?` / ${p.quota}`:''} 位${p.quota && ws.length>=p.quota?'（已滿）':''}</div>
@@ -584,7 +585,7 @@ $('#prizes').addEventListener('click', e=>{
 $('#prizes').addEventListener('input', e=>{
   const f = e.target.dataset.f; if(!f || drawing) return;
   const p = state.prizes.find(x=>x.id===+e.target.closest('.prize').dataset.id);
-  if(f==='name'){ p.name = e.target.value || '未命名'; state.winners.forEach(w=>{ if(w.prizeId===p.id) w.prizeName=p.name; }); }
+  if(f==='name'){ p.name = e.target.value || '未命名'; p.kind = kindFromName(p.name); state.winners.forEach(w=>{ if(w.prizeId===p.id) w.prizeName=p.name; }); }
   if(f==='count'){ p.count = Math.max(1, Math.min(200, parseInt(e.target.value)||1)); }
   if(f==='pool'){ p.pool = e.target.value; }
   if(f==='amount'){ p.amount = Math.max(0, parseInt(e.target.value)||0); }
@@ -639,22 +640,23 @@ $('#btnExport').onclick = ()=>{
     if(k==='all') r.all += a; else if(k==='new') r.nw += a; else if(k==='senior') r.sr += a; else r.main += a;
     r.prizes.push(w.prizeName);
   });
-  const stat = [['獎項','工號','姓名','部門','中獎金額','全體加碼','新人加碼','學長姐額外加碼','獎金總額']];
-  [...rows.values()].forEach(r=>stat.push([r.prizes.join('、'), num(r.id), r.name, r.dept, r.main||'', r.all||'', r.nw||'', r.sr||'', r.main+r.all+r.nw+r.sr]));
+  const stat = [['獎項','工號','姓名','部門','獎金總額']];
+  [...rows.values()].forEach(r=>{ const tot = r.main+r.all+r.nw+r.sr;
+    stat.push([r.prizes.join('、'), num(r.id), r.name, r.dept, tot||'']); });
 
   // 2) 抽獎明細
-  const detail = [['序號','獎項','計入','金額','工號','得獎者','部門','身分','抽獎時間']];
+  const detail = [['序號','獎項','金額','工號','得獎者','部門','身分','抽獎時間']];
   state.winners.forEach((w,i)=>{ const x = map.get(keyOf(w)) || w;
-    detail.push([i+1, w.prizeName, KINDS[kindOf(w)], amountOf(w), num(x.id||x.empId), w.name, x.dept||'', w.identity, w.time]); });
+    detail.push([i+1, w.prizeName, amountOf(w), num(x.id||x.empId), w.name, x.dept||'', w.identity, w.time]); });
 
   // 3) 獎項彙整
-  const summary = [['獎項','計入','金額','使用名單','名額','得獎人數','小計金額','得獎者']];
+  const summary = [['獎項','金額','使用名單','名額','得獎人數','小計金額','得獎者']];
   let total = 0;
   state.prizes.forEach(p=>{
     const ws = state.winners.filter(w=>w.prizeId===p.id), sub = ws.length*(+p.amount||0); total += sub;
-    summary.push([p.name, KINDS[p.kind], +p.amount||0, POOLS[p.pool], p.quota||'不限', ws.length, sub, ws.map(w=>w.name).join('、')]);
+    summary.push([p.name, +p.amount||0, POOLS[p.pool], p.quota||'不限', ws.length, sub, ws.map(w=>w.name).join('、')]);
   });
-  summary.push(['合計','','','','',state.winners.length,total,'']);
+  summary.push(['合計','','','',state.winners.length,total,'']);
   const d = new Date(), pad = x=>String(x).padStart(2,'0');
   const stamp = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
   const base = `${state.title||'抽獎'}_結果_${stamp}`;
@@ -662,11 +664,10 @@ $('#btnExport').onclick = ()=>{
     const wb = XLSX.utils.book_new();
     const s0 = XLSX.utils.aoa_to_sheet(stat);
     // 獎金總額用公式，之後手動填「學長姐額外加碼」會自動重算
-    for(let r=2; r<=stat.length; r++) s0['I'+r] = {t:'n', f:`SUM(E${r}:H${r})`, v:stat[r-1][8]};
-    s0['!cols'] = [{wch:24},{wch:9},{wch:10},{wch:18},{wch:16},{wch:14},{wch:12},{wch:16},{wch:16}];
-    s0['!autofilter'] = {ref:`A1:I${stat.length}`};
-    const s1 = XLSX.utils.aoa_to_sheet(detail); s1['!cols'] = [{wch:6},{wch:18},{wch:10},{wch:8},{wch:9},{wch:10},{wch:18},{wch:10},{wch:20}];
-    const s2 = XLSX.utils.aoa_to_sheet(summary); s2['!cols'] = [{wch:18},{wch:10},{wch:8},{wch:10},{wch:8},{wch:10},{wch:10},{wch:80}];
+    s0['!cols'] = [{wch:24},{wch:9},{wch:10},{wch:18},{wch:12}];
+    s0['!autofilter'] = {ref:`A1:E${stat.length}`};
+    const s1 = XLSX.utils.aoa_to_sheet(detail); s1['!cols'] = [{wch:6},{wch:18},{wch:8},{wch:9},{wch:10},{wch:18},{wch:10},{wch:20}];
+    const s2 = XLSX.utils.aoa_to_sheet(summary); s2['!cols'] = [{wch:18},{wch:8},{wch:10},{wch:8},{wch:10},{wch:10},{wch:80}];
     XLSX.utils.book_append_sheet(wb, s0, '獎金統計');
     XLSX.utils.book_append_sheet(wb, s1, '抽獎明細');
     XLSX.utils.book_append_sheet(wb, s2, '獎項彙整');
