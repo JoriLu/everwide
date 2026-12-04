@@ -63,6 +63,11 @@ header{background:#fff;border-radius:16px;padding:10px 16px;box-shadow:0 4px 18p
 .slot.slow{color:var(--text)}
 .slot.locked{border-color:var(--red);color:var(--gold);background:#fff;
   box-shadow:0 6px 20px rgba(232,49,43,.2);animation:pop .55s cubic-bezier(.2,1.6,.4,1)}
+.slot .nm{display:block}
+.slot .dept{display:block;font-size:.34em;font-weight:700;color:var(--muted);margin-top:.15em;min-height:1.25em;line-height:1.25;
+  overflow:hidden;text-overflow:ellipsis}
+.slot.locked .dept{color:var(--red)}
+.slot.placeholder .dept{display:none}
 .slot.placeholder{color:#b8bfdc;font-size:4cqw !important;padding:3cqw 1cqw}
 @keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
 
@@ -361,7 +366,7 @@ function layoutSlots(n){
   for(let i=0;i<n;i++){
     const d = document.createElement('div');
     d.className = 'slot'; d.style.fontSize = fs;
-    d.innerHTML = '<span class="nm">？</span>';
+    d.innerHTML = '<span class="nm">？</span><span class="dept"></span>';
     box.appendChild(d); els.push(d);
   }
   return els;
@@ -400,6 +405,7 @@ function draw(){
         const reveal = ()=>{
           s.mode='done';
           s.nm.textContent = picks[i].name;
+          s.el.querySelector('.dept').textContent = picks[i].dept || '';
           s.el.classList.remove('slow'); s.el.classList.add('locked');
           burst(s.el, isLast ? 0 : 40);
           if(isLast) finish(); else setTimeout(()=>lock(i+1), 160);
